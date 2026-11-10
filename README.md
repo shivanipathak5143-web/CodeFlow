@@ -2,7 +2,17 @@
 
 Paste a public GitHub repository. CodeFlow clones it, parses it, and shows you what imports what, which files to read first, and plain-language notes on each file.
 
+**Live demo: [http://13.127.157.204/](http://13.127.157.204/)** (plain HTTP, hosted on AWS)
+
 The structure comes from static analysis, not from a language model. A language model only writes the text explanations, and only when you press a button. That keeps the diagrams grounded in the real import graph instead of a model's guess.
+
+## Live demo
+
+Open **http://13.127.157.204/**, paste a public repository URL such as `https://github.com/pallets/click`, and press Analyze.
+
+- The link uses `http://`, not `https://`. Some browsers try to switch to HTTPS on their own, so type `http://` if the page does not load.
+- The server is small, so very large repositories can be slow. Requests are rate-limited per IP address.
+- The demo may be offline at times, because the server can be stopped to save cost.
 
 ## Features
 
@@ -21,19 +31,13 @@ The structure comes from static analysis, not from a language model. A language 
 
 ```mermaid
 flowchart LR
-  A[GitHub URL] --> B[Shallow git clone]
-  B --> C[Parse files<br/>ast + regex]
-  C --> D[Import graph<br/>and call graph]
-  D --> E[PageRank<br/>reading order]
-  D --> F[Role classifier<br/>scikit-learn]
-  D --> G[Module clustering<br/>SVD + KMeans]
-  D --> H[Search index<br/>TF-IDF]
-  E --> I[FastAPI]
-  F --> I
-  G --> I
-  H --> I
-  I --> J[React UI]
-  I -.->|only on request| K[Language model<br/>explanations]
+  A[GitHub repo URL] --> B[Clone]
+  B --> C[Parse: imports, functions, routes]
+  C --> D[Import graph + PageRank]
+  D --> E[Architecture map and reading order]
+  C --> F[ML: file roles, module clusters, search]
+  C --> G[Flowcharts, data-flow trace, PR impact]
+  D --> H[LLM explanations on button press]
 ```
 
 ## The machine learning
@@ -41,14 +45,14 @@ flowchart LR
 | Component | Method | Trained on |
 |---|---|---|
 | File-role classifier | TF-IDF on code tokens plus graph numbers, logistic regression | Files from many GitHub repos, with weak labels taken from path rules |
-| Module discovery | TF-IDF and SVD for the code, SVD of a random-walk matrix for the import graph, KMeans with *k* chosen by silhouette score | Nothing (unsupervised) |
+| Module discovery | TF-IDF and SVD for the code, SVD of a random-walk matrix for the import graph, KMeans with k chosen by silhouette score | Nothing (unsupervised) |
 | Code search | TF-IDF over identifiers, imports and path words | Built per repository on demand |
 
-**The classifier never sees file paths.** The path rules create the training labels, so the model has to learn what a "training file" or a "config file" looks like inside. That lets it label files whose names give nothing away.
+The classifier never sees file paths. The path rules create the training labels, so the model has to learn what a "training file" or a "config file" looks like inside. That lets it label files whose names give nothing away.
 
-**It is evaluated on repositories it has never seen.** Files from one repository share naming habits and vocabulary. If some of a repo's files were in training and others in the test set, the model could score well just by recognising the repo. So the cross-validation holds out whole repositories.
+It is evaluated on repositories it has never seen. Files from one repository share naming habits and vocabulary. If some of a repo's files were in training and others in the test set, the model could score well just by recognising the repo. So the cross-validation holds out whole repositories.
 
-### Results
+## Results
 
 Leave-repos-out cross-validation on 2,142 labelled files from 28 repositories. These are numbers from one run; yours will differ a little because repositories change.
 
@@ -61,7 +65,7 @@ Leave-repos-out cross-validation on 2,142 labelled files from 28 repositories. T
 
 Per-class F1: test 0.84, model 0.62, training 0.51, data 0.43, util 0.37, evaluation 0.31, config 0.21, entry 0.17, api 0.12.
 
-**How to read this.** The model clearly beats the baselines, and the tokens it learned are sensible (training: `loss`, `trainer`, `optimizer`; model: `layer`, `conv`). But it is modest. The `api`, `entry` and `config` classes are weak. And because the labels come from path rules, these scores measure agreement with the rules on unseen repositories, not accuracy against ground truth.
+**How to read this.** The model clearly beats the baselines, and the tokens it learned are sensible (training: `loss`, `trainer`, `optimizer`; model: `layer`, `conv`). But it is modest. The api, entry and config classes are weak. And because the labels come from path rules, these scores measure agreement with the rules on unseen repositories, not accuracy against ground truth.
 
 ### Hand-labelled evaluation
 
@@ -69,10 +73,10 @@ The honest test is against labels a person assigned by reading the files, on rep
 
 | Method | Accuracy | Macro-F1 |
 |---|---|---|
-| Keyword rules | _fill in_ | _fill in_ |
-| Trained model | _fill in_ | _fill in_ |
+| Keyword rules | fill in | fill in |
+| Trained model | fill in | fill in |
 
-_Results to be added after running `python -m ml.eval_gold` (see "Training the role classifier" below)._
+Results to be added after running `python -m ml.eval_gold` (see "Training the role classifier" below).
 
 ## Quick start
 
@@ -103,28 +107,30 @@ npm install
 npm run dev
 ```
 
-Open <http://localhost:5173>. The dev server forwards `/api` to the backend on port 8000.
-
-Without the React app, the backend also serves a simple single-file page at <http://127.0.0.1:8000>.
+Open http://localhost:5173. The dev server forwards `/api` to the backend on port 8000.
 
 ### 3. One server (optional)
 
+Build the frontend and copy it into `static/`. The backend then serves the whole app on port 8000:
+
 ```bash
-cd frontend && npm run build
+cd frontend && npm run build && cd ..
+cp -r frontend/dist/* static/                         # Windows PowerShell: Copy-Item frontend\dist\* static -Recurse
+python -m uvicorn app.main:app
 ```
 
-When `frontend/dist` exists and the backend is set up to serve it, you only need to run the Python server. See the frontend guide for the small change to `app/main.py`.
+Open http://127.0.0.1:8000. The Docker image does these steps for you.
 
 ## Configuration
 
-Settings come from environment variables or a `.env` file in the project root. Real environment variables win over the file. Never commit `.env`.
+Settings come from environment variables or a `.env` file in the project root. Real environment variables win over the file. **Never commit `.env`.**
 
 | Variable | Default | Meaning |
 |---|---|---|
 | `LLM_PROVIDER` | `openai` | `openai` (any OpenAI-compatible server), `ollama` or `anthropic` |
 | `OPENAI_API_KEY` | empty | Key for Groq, Gemini, OpenAI and similar |
 | `OPENAI_BASE_URL` | Groq's URL | For example `https://generativelanguage.googleapis.com/v1beta/openai/` for Gemini |
-| `OPENAI_MODEL` | `llama-3.3-70b-versatile` | **Model names change often.** Run `python -m app.check_llm` to list what your key can use, then set this |
+| `OPENAI_MODEL` | `llama-3.3-70b-versatile` | Model names change often and the default may no longer exist for your key. Run `python -m app.check_llm` to list what your key can use, then set this (the live demo uses `openai/gpt-oss-20b`) |
 | `OLLAMA_URL`, `OLLAMA_MODEL` | `http://localhost:11434`, `qwen2.5-coder:7b` | Local models through Ollama |
 | `ANTHROPIC_API_KEY`, `ANTHROPIC_MODEL` | empty, `claude-sonnet-5-5` | Anthropic API |
 | `ROLE_MODEL` | `models/role_clf.joblib` | Path to the trained role classifier |
@@ -139,7 +145,7 @@ OPENAI_MODEL=a_model_name_from_check_llm
 
 Restart the server after editing `.env`; it is only read at startup.
 
-**If the Explain buttons fail**, run `python -m app.check_llm`. It reports a missing or rejected key, an unavailable model name, or a rate limit.
+If the Explain buttons fail, run `python -m app.check_llm`. It reports a missing or rejected key, an unavailable model name, or a rate limit.
 
 Free API tiers are rate-limited, and your code is sent to the provider. For private code use a local model.
 
@@ -167,12 +173,40 @@ python -m ml.make_gold data/gold_dataset.csv data/gold_to_label.csv 100
 python -m ml.eval_gold data/gold_to_label.csv
 ```
 
+## Deployment (AWS)
+
+The live demo runs on a single EC2 instance in `ap-south-1` (Mumbai) and is deployed automatically from this repository.
+
+```mermaid
+flowchart LR
+  A[git push to main] --> B[GitHub Actions: run tests]
+  B --> C[Build Docker image]
+  C --> D[Push image to Amazon ECR]
+  D --> E[SSM Run Command]
+  E --> F[EC2: pull image and restart container]
+```
+
+- **Pipeline.** `.github/workflows/ci.yml` runs the tests on every push and pull request. On a push to `main` it also builds the Docker image, pushes it to Amazon ECR and tells the server to pull and restart it.
+- **No stored AWS keys.** GitHub signs in to AWS with short-lived credentials through OpenID Connect (an IAM role limited to this repository's `main` branch).
+- **No SSH.** The deploy command is sent through AWS Systems Manager, so the server has no SSH port open. The only open port is 80.
+- **Secrets.** The LLM API key and model name live in AWS Systems Manager Parameter Store and are read when the container starts. They are never in the image or the repository.
+- **Image.** A multi-stage `Dockerfile` builds the React frontend with Node, then copies it into a slim Python image that serves both the API and the site.
+- **Abuse protection.** The API is rate-limited per IP address.
+- **Known gaps.** The demo uses plain HTTP, there is no login, and the server is small (1 GB of memory plus swap). The model file is not yet committed, so the demo labels files with keyword rules until a trained `models/role_clf.joblib` is added to the repository.
+
+To run the same image locally:
+
+```bash
+docker build -t codeflow .
+docker run --rm -p 8000:8000 -e OPENAI_API_KEY=your_key_here -e OPENAI_MODEL=your_model_name codeflow
+```
+
 ## Project structure
 
 ```
 .
 ├── app/                 FastAPI backend
-│   ├── main.py          endpoints
+│   ├── main.py          endpoints, rate limiting, serves the built frontend
 │   ├── parser.py        imports, functions, calls, routes (ast for Python, regex for JS/TS)
 │   ├── graph.py         import graph, PageRank, reading order, Mermaid output
 │   ├── flowchart.py     function-level flowcharts
@@ -187,8 +221,9 @@ python -m ml.eval_gold data/gold_to_label.csv
 ├── ml/                  dataset building, training, hand-labelled evaluation
 ├── eval/                LLM-only baseline for import extraction
 ├── tests/               backend tests
-├── static/              original single-file page (fallback)
+├── static/              built frontend is copied here (by the Docker build or by hand)
 ├── frontend/            React + TypeScript + Vite app
+├── .github/workflows/   CI/CD pipeline
 ├── Dockerfile
 └── docker-compose.yml
 ```
@@ -218,8 +253,8 @@ cd frontend && npm run typecheck
 
 ## Roadmap
 
+- HTTPS and a custom domain
 - Tree-sitter parsing for real multi-language call graphs
 - Embedding-based search instead of TF-IDF
 - A graph neural network over the import graph for role prediction
 - Active learning: ask the user to label the model's least-confident files, then retrain
-
