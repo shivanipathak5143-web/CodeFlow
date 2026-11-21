@@ -1,9 +1,6 @@
 # CodeFlow
 
 Paste a public GitHub repository. CodeFlow clones it, parses it, and shows you what imports what, which files to read first, and plain-language notes on each file.
-
-**Live demo: [http://13.127.157.204/](http://13.127.157.204/)** (plain HTTP, hosted on AWS)
-
 The structure comes from static analysis, not from a language model. A language model only writes the text explanations, and only when you press a button. That keeps the diagrams grounded in the real import graph instead of a model's guess.
 
 ## Live demo
