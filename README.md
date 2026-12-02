@@ -249,7 +249,6 @@ cd frontend && npm run typecheck
 ```
 
 ## Roadmap
-
 - HTTPS and a custom domain
 - Tree-sitter parsing for real multi-language call graphs
 - Embedding-based search instead of TF-IDF
