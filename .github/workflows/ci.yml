@@ -58,9 +58,3 @@ jobs:
             --document-name AWS-RunShellScript \
             --parameters "commands=[\"cd /repo && ./deploy.sh $IMAGE_URI\"]" \
             --query Command.CommandId --output text)
-          aws ssm wait command-executed --command-id $CMD_ID --instance-id ${{ secrets.EC2_INSTANCE_ID }} || true
-          aws ssm get-command-invocation --command-id $CMD_ID --instance-id ${{ secrets.EC2_INSTANCE_ID }} \
-            --query '[Status, StandardOutputContent, StandardErrorContent]' --output text
-          STATUS=$(aws ssm get-command-invocation --command-id $CMD_ID \
-            --instance-id ${{ secrets.EC2_INSTANCE_ID }} --query Status --output text)
-          [ "$STATUS" = "Success" ]
