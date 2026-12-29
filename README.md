@@ -5,11 +5,10 @@ The structure comes from static analysis, not from a language model. A language 
 
 ## Live demo
 
-Open **http://13.127.157.204/**, paste a public repository URL such as `https://github.com/pallets/click`, and press Analyze.
+Open **https://codeflow-5pj9.onrender.com/**, paste a public repository URL such as `https://github.com/pallets/click`, and press Analyze.
 
-- The link uses `http://`, not `https://`. Some browsers try to switch to HTTPS on their own, so type `http://` if the page does not load.
-- The server is small, so very large repositories can be slow. Requests are rate-limited per IP address.
-- The demo may be offline at times, because the server can be stopped to save cost.
+- The demo runs on a free server that sleeps when idle, so the first visit can take about a minute to load.
+- The server is small, so very large repositories can be slow. Requests are rate-limited.
 
 ## Features
 
@@ -170,26 +169,22 @@ python -m ml.make_gold data/gold_dataset.csv data/gold_to_label.csv 100
 python -m ml.eval_gold data/gold_to_label.csv
 ```
 
-## Deployment (AWS)
+## Deployment (Render)
 
-The live demo runs on a single EC2 instance in `ap-south-1` (Mumbai) and is deployed automatically from this repository.
+The live demo runs as a single Docker web service on Render's free tier, in the Singapore region.
 
 ```mermaid
 flowchart LR
-  A[git push to main] --> B[GitHub Actions: run tests]
-  B --> C[Build Docker image]
-  C --> D[Push image to Amazon ECR]
-  D --> E[SSM Run Command]
-  E --> F[EC2: pull image and restart container]
+  A[git push to main] --> B[Render: build Docker image]
+  B --> C[Render: run container]
+  A --> D[GitHub Actions: run tests]
 ```
 
-- **Pipeline.** `.github/workflows/ci.yml` runs the tests on every push and pull request. On a push to `main` it also builds the Docker image, pushes it to Amazon ECR and tells the server to pull and restart it.
-- **No stored AWS keys.** GitHub signs in to AWS with short-lived credentials through OpenID Connect (an IAM role limited to this repository's `main` branch).
-- **No SSH.** The deploy command is sent through AWS Systems Manager, so the server has no SSH port open. The only open port is 80.
-- **Secrets.** The LLM API key and model name live in AWS Systems Manager Parameter Store and are read when the container starts. They are never in the image or the repository.
+- **Pipeline.** Render rebuilds and redeploys the app on a push to `main`. `.github/workflows/ci.yml` runs the tests separately on GitHub Actions.
+- **Secrets.** The LLM API key and model name are set as environment variables in Render. They are not stored in the repository.
 - **Image.** A multi-stage `Dockerfile` builds the React frontend with Node, then copies it into a slim Python image that serves both the API and the site.
-- **Abuse protection.** The API is rate-limited per IP address.
-- **Known gaps.** The demo uses plain HTTP, there is no login, and the server is small (1 GB of memory plus swap). The model file is not yet committed, so the demo labels files with keyword rules until a trained `models/role_clf.joblib` is added to the repository.
+- **Abuse protection.** The API has rate limiting.
+- **Known gaps.** There is no login, and the server is small (512 MB of memory). The model file is not yet committed, so the demo labels files with keyword rules until a trained `models/role_clf.joblib` is added to the repository.
 
 To run the same image locally:
 
